@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>June Health Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:        #0a0d12;
+    --surface:   #111520;
+    --card:      #161c28;
+    --border:    #1f2a3c;
+    --accent:    #00e5ff;
+    --accent2:   #ff6b35;
+    --green:     #00e676;
+    --red:       #ff1744;
+    --yellow:    #ffd740;
+    --purple:    #b388ff;
+    --text:      #e8eaf0;
+    --muted:     #5a6480;
+    --radius:    12px;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ─── grid bg ────────────────────────────────────── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none; z-index: 0;
+  }
+
+  .wrap { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 24px 20px 60px; }
+
+  /* ─── header ─────────────────────────────────────── */
+  header {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    padding: 28px 0 20px; border-bottom: 1px solid var(--border);
+    margin-bottom: 28px; gap: 16px; flex-wrap: wrap;
+  }
+  .logo-block h1 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+    letter-spacing: 3px;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--purple) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    line-height: 1;
+  }
+  .logo-block p { color: var(--muted); font-size: .85rem; letter-spacing: 2px; margin-top: 4px; text-transform: uppercase; }
+  .month-nav { display: flex; align-items: center; gap: 12px; }
+  .month-nav select {
+    background: var(--card); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 14px; font-family: inherit; font-size: .9rem; cursor: pointer;
+  }
+
+  /* ─── kpi strip ──────────────────────────────────── */
+  .kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 14px; margin-bottom: 28px; }
+  .kpi {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px 20px;
+    position: relative; overflow: hidden;
+    transition: transform .18s, border-color .18s;
+  }
+  .kpi:hover { transform: translateY(-2px); border-color: var(--accent); }
+  .kpi::after {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  }
+  .kpi.c1::after { background: var(--accent); }
+  .kpi.c2::after { background: var(--green); }
+  .kpi.c3::after { background: var(--yellow); }
+  .kpi.c4::after { background: var(--accent2); }
+  .kpi.c5::after { background: var(--purple); }
+  .kpi-val {
+    font-family: 'Bebas Neue', sans-serif; font-size: 2.4rem;
+    line-height: 1; margin-bottom: 4px;
+  }
+  .kpi.c1 .kpi-val { color: var(--accent); }
+  .kpi.c2 .kpi-val { color: var(--green); }
+  .kpi.c3 .kpi-val { color: var(--yellow); }
+  .kpi.c4 .kpi-val { color: var(--accent2); }
+  .kpi.c5 .kpi-val { color: var(--purple); }
+  .kpi-label { font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+
+  /* ─── main layout ────────────────────────────────── */
+  .main-grid { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; }
+  @media(max-width:900px){ .main-grid { grid-template-columns: 1fr; } }
+
+  /* ─── day selector ───────────────────────────────── */
+  .day-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+    gap: 6px; margin-bottom: 20px;
+  }
+  .day-btn {
+    aspect-ratio: 1; border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--card); color: var(--muted);
+    font-family: 'JetBrains Mono', monospace; font-size: .8rem;
+    cursor: pointer; transition: all .15s;
+    position: relative; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 1px;
+  }
+  .day-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .day-btn.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 700; }
+  .day-btn.has-data::after {
+    content: ''; position: absolute; bottom: 5px;
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--green);
+  }
+  .day-btn.active.has-data::after { background: #000; }
+  .day-btn .day-score { font-size: .6rem; }
+
+  /* ─── habit entry panel ──────────────────────────── */
+  .entry-panel {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 22px;
+  }
+  .entry-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 18px;
+  }
+  .entry-date {
+    font-family: 'Bebas Neue', sans-serif; font-size: 1.5rem;
+    color: var(--accent); letter-spacing: 2px;
+  }
+  .entry-score-badge {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 14px;
+    font-family: 'JetBrains Mono', monospace; font-size: .95rem;
+  }
+  .entry-score-badge span { color: var(--accent); font-weight: 700; }
+
+  /* ─── section dividers ───────────────────────────── */
+  .habit-section { margin-bottom: 18px; }
+  .habit-section-title {
+    font-size: .7rem; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 10px; padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .habit-list { display: flex; flex-direction: column; gap: 6px; }
+
+  /* ─── habit row ──────────────────────────────────── */
+  .habit-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 12px; border-radius: 8px;
+    border: 1px solid transparent;
+    background: var(--surface);
+    cursor: pointer; transition: all .15s; user-select: none;
+  }
+  .habit-row:hover { border-color: var(--border); }
+  .habit-row.checked { background: rgba(0,230,118,.08); border-color: rgba(0,230,118,.25); }
+  .habit-check {
+    width: 22px; height: 22px; border-radius: 6px;
+    border: 2px solid var(--border); flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    transition: all .15s; font-size: .8rem;
+  }
+  .habit-row.checked .habit-check { background: var(--green); border-color: var(--green); }
+  .habit-icon { font-size: 1.2rem; width: 26px; text-align: center; flex-shrink: 0; }
+  .habit-info { flex: 1; min-width: 0; }
+  .habit-name { font-size: .88rem; font-weight: 500; }
+  .habit-target { font-size: .72rem; color: var(--muted); }
+
+  /* mood slider */
+  .mood-row { padding: 10px 12px; border-radius: 8px; background: var(--surface); }
+  .mood-row label { font-size: .88rem; font-weight: 500; display: block; margin-bottom: 8px; }
+  .mood-slider { width: 100%; accent-color: var(--purple); cursor: pointer; }
+  .mood-labels { display: flex; justify-content: space-between; font-size: .7rem; color: var(--muted); margin-top: 4px; }
+
+  .save-btn {
+    width: 100%; margin-top: 18px; padding: 12px;
+    background: linear-gradient(135deg, var(--accent), var(--purple));
+    border: none; border-radius: 8px; color: #000;
+    font-family: 'Bebas Neue', sans-serif; font-size: 1.2rem;
+    letter-spacing: 2px; cursor: pointer; transition: opacity .15s;
+  }
+  .save-btn:hover { opacity: .85; }
+  .save-btn:active { opacity: .7; }
+
+  /* ─── right sidebar ──────────────────────────────── */
+  .sidebar { display: flex; flex-direction: column; gap: 18px; }
+
+  .chart-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px;
+  }
+  .card-title {
+    font-family: 'Bebas Neue', sans-serif; font-size: 1rem;
+    letter-spacing: 2px; color: var(--muted); margin-bottom: 14px;
+    text-transform: uppercase;
+  }
+
+  /* ─── streak calendar ────────────────────────────── */
+  .streak-calendar { display: grid; grid-template-columns: repeat(7,1fr); gap: 4px; margin-bottom: 8px; }
+  .streak-day {
+    aspect-ratio: 1; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: .65rem; font-family: 'JetBrains Mono', monospace;
+    color: var(--muted);
+  }
+  .streak-day.empty { background: var(--surface); }
+  .streak-day.done  { background: var(--green); color: #000; font-weight: 700; }
+  .streak-day.miss  { background: rgba(255,23,68,.2); color: var(--red); }
+  .streak-day.today { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .cal-dow { display: grid; grid-template-columns: repeat(7,1fr); gap: 4px; margin-bottom: 4px; }
+  .cal-dow span { text-align: center; font-size: .62rem; color: var(--muted); }
+
+  /* ─── habit leaderboard ──────────────────────────── */
+  .leaderboard { display: flex; flex-direction: column; gap: 6px; }
+  .lb-row { display: flex; align-items: center; gap: 8px; }
+  .lb-icon { font-size: 1rem; width: 22px; }
+  .lb-name { flex: 1; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lb-bar-wrap { width: 90px; background: var(--surface); border-radius: 4px; height: 6px; overflow: hidden; }
+  .lb-bar { height: 100%; border-radius: 4px; background: var(--accent); transition: width .4s; }
+  .lb-pct { font-family: 'JetBrains Mono', monospace; font-size: .72rem; color: var(--muted); width: 28px; text-align: right; }
+
+  /* ─── toast ──────────────────────────────────────── */
+  .toast {
+    position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: var(--green); color: #000; font-weight: 600; font-size: .9rem;
+    padding: 12px 28px; border-radius: 99px; z-index: 999;
+    transition: transform .3s cubic-bezier(.34,1.56,.64,1);
+    pointer-events: none; white-space: nowrap;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  /* ─── responsive tweaks ──────────────────────────── */
+  @media(max-width:600px){
+    .day-grid { grid-template-columns: repeat(7,1fr); }
+    .kpi-strip { grid-template-columns: repeat(2,1fr); }
+  }
+
+  /* ─── scrollbar ──────────────────────────────────── */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo-block">
+      <h1>HEALTH TRACKER</h1>
+      <p id="monthLabel">June 2025 &nbsp;·&nbsp; Daily Habit Log</p>
+    </div>
+    <div class="month-nav">
+      <select id="monthSelect">
+        <option value="2025-06" selected>June 2025</option>
+        <option value="2025-07">July 2025</option>
+        <option value="2025-08">August 2025</option>
+        <option value="2025-09">September 2025</option>
+        <option value="2025-10">October 2025</option>
+        <option value="2025-11">November 2025</option>
+        <option value="2025-12">December 2025</option>
+      </select>
+    </div>
+  </header>
+
+  <!-- KPI STRIP -->
+  <div class="kpi-strip">
+    <div class="kpi c1"><div class="kpi-val" id="kpiStreak">0</div><div class="kpi-label">🔥 Current Streak</div></div>
+    <div class="kpi c2"><div class="kpi-val" id="kpiDone">0</div><div class="kpi-label">✅ Days Logged</div></div>
+    <div class="kpi c3"><div class="kpi-val" id="kpiPerfect">0</div><div class="kpi-label">💯 Perfect Days</div></div>
+    <div class="kpi c4"><div class="kpi-val" id="kpiTopHabit">–</div><div class="kpi-label">🏆 Top Habit</div></div>
+    <div class="kpi c5"><div class="kpi-val" id="kpiAvg">0%</div><div class="kpi-label">📊 Avg Completion</div></div>
+  </div>
+
+  <!-- MAIN GRID -->
+  <div class="main-grid">
+
+    <!-- LEFT COLUMN -->
+    <div>
+      <!-- DAY SELECTOR -->
+      <div class="day-grid" id="dayGrid"></div>
+
+      <!-- ENTRY PANEL -->
+      <div class="entry-panel">
+        <div class="entry-header">
+          <div class="entry-date" id="entryDate">SELECT A DAY</div>
+          <div class="entry-score-badge">Score: <span id="liveScore">0</span>/13</div>
+        </div>
+
+        <!-- NUTRITION -->
+        <div class="habit-section">
+          <div class="habit-section-title">🥗 Nutrition</div>
+          <div class="habit-list" id="section-nutrition"></div>
+        </div>
+        <!-- FITNESS -->
+        <div class="habit-section">
+          <div class="habit-section-title">🏃 Fitness</div>
+          <div class="habit-list" id="section-fitness"></div>
+        </div>
+        <!-- WELLNESS -->
+        <div class="habit-section">
+          <div class="habit-section-title">🧘 Wellness</div>
+          <div class="habit-list" id="section-wellness"></div>
+        </div>
+        <!-- RECOVERY -->
+        <div class="habit-section">
+          <div class="habit-section-title">💊 Recovery & Lifestyle</div>
+          <div class="habit-list" id="section-recovery"></div>
+        </div>
+        <!-- MOOD -->
+        <div class="habit-section">
+          <div class="habit-section-title">😊 Mood</div>
+          <div class="mood-row">
+            <label>How are you feeling today? <strong id="moodValLabel" style="color:var(--purple)">3</strong>/5</label>
+            <input type="range" id="moodSlider" class="mood-slider" min="1" max="5" value="3"/>
+            <div class="mood-labels"><span>😞 Bad</span><span>😐 Okay</span><span>🤩 Great</span></div>
+          </div>
+        </div>
+
+        <button class="save-btn" id="saveBtn">SAVE DAY</button>
+      </div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+
+      <!-- STREAK CALENDAR -->
+      <div class="chart-card">
+        <div class="card-title">Monthly Overview</div>
+        <div class="cal-dow">
+          <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+        </div>
+        <div class="streak-calendar" id="streakCal"></div>
+      </div>
+
+      <!-- PIE CHART -->
+      <div class="chart-card">
+        <div class="card-title">Overall Progress</div>
+        <canvas id="pieChart" height="200"></canvas>
+      </div>
+
+      <!-- HABIT LEADERBOARD -->
+      <div class="chart-card">
+        <div class="card-title">Habit Completion Rate</div>
+        <div class="leaderboard" id="leaderboard"></div>
+      </div>
+
+      <!-- BAR CHART -->
+      <div class="chart-card">
+        <div class="card-title">Daily Scores</div>
+        <canvas id="barChart" height="180"></canvas>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast">✅ Day saved!</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════════════════════════
+const HABITS = [
+  { id:'protein',   icon:'🥩', name:'Protein',        target:'≥ 100g',         section:'nutrition' },
+  { id:'water',     icon:'💧', name:'Water',           target:'≥ 8 glasses',    section:'nutrition' },
+  { id:'veggies',   icon:'🥗', name:'Veggies',         target:'≥ 3 servings',   section:'nutrition' },
+  { id:'nojunk',    icon:'🚫', name:'Avoided Junk',    target:'No junk food',   section:'nutrition' },
+  { id:'steps',     icon:'🚶', name:'8000 Steps',      target:'≥ 8,000 steps',  section:'fitness'   },
+  { id:'workout',   icon:'🏋️', name:'Workout',         target:'≥ 30 min',       section:'fitness'   },
+  { id:'yoga',      icon:'🧘', name:'Yoga / Stretch',  target:'Any duration',   section:'fitness'   },
+  { id:'sleep',     icon:'😴', name:'Sleep',           target:'≥ 7 hours',      section:'wellness'  },
+  { id:'meditate',  icon:'🧠', name:'Meditation',      target:'≥ 10 min',       section:'wellness'  },
+  { id:'screen',    icon:'📵', name:'Screen Limit',    target:'< 2 hrs evening',section:'wellness'  },
+  { id:'vitamins',  icon:'💊', name:'Vitamins',        target:'Daily dose',     section:'recovery'  },
+  { id:'noalcohol', icon:'🫧', name:'No Alcohol/Smoke',target:'Zero intake',    section:'recovery'  },
+  { id:'read',      icon:'📖', name:'Read / Learn',    target:'≥ 15 min',       section:'recovery'  },
+];
+const BINARY_IDS = HABITS.map(h=>h.id);
+const TOTAL_HABITS = BINARY_IDS.length;
+
+let currentMonth = '2025-06';
+let selectedDay  = null;
+let dayData      = {};  // {day: {habit: 0/1, mood: 1-5}}
+let pieChart, barChart;
+
+// ═══════════════════════════════════════════════════════════════
+// STORAGE
+// ═══════════════════════════════════════════════════════════════
+function storageKey(m){ return `ht_${m}`; }
+function load(){
+  try { dayData = JSON.parse(localStorage.getItem(storageKey(currentMonth))||'{}'); }
+  catch(e){ dayData = {}; }
+}
+function save(){
+  localStorage.setItem(storageKey(currentMonth), JSON.stringify(dayData));
+}
+
+// ═══════════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════════
+function daysInMonth(ym){
+  const [y,m] = ym.split('-').map(Number);
+  return new Date(y,m,0).getDate();
+}
+function firstDayOfWeek(ym){
+  const [y,m] = ym.split('-').map(Number);
+  return new Date(y,m-1,1).getDay();
+}
+function dayScore(d){
+  if(!dayData[d]) return 0;
+  return BINARY_IDS.reduce((s,id)=>s+(dayData[d][id]||0),0);
+}
+function monthNames(){ return ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; }
+function formatDate(ym, d){
+  const [y,m] = ym.split('-').map(Number);
+  const dt = new Date(y,m-1,d);
+  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  return `${days[dt.getDay()]}, ${d} ${monthNames()[m-1]} ${y}`;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════════════════════════
+function renderDayGrid(){
+  const grid = document.getElementById('dayGrid');
+  const total = daysInMonth(currentMonth);
+  grid.innerHTML = '';
+  for(let d=1;d<=total;d++){
+    const btn = document.createElement('button');
+    btn.className = 'day-btn';
+    const sc = dayScore(d);
+    if(sc > 0) btn.classList.add('has-data');
+    if(d === selectedDay) btn.classList.add('active');
+    btn.innerHTML = `<span>${d}</span><span class="day-score">${sc>0?sc:''}</span>`;
+    btn.addEventListener('click',()=>selectDay(d));
+    grid.appendChild(btn);
+  }
+}
+
+function renderSections(){
+  ['nutrition','fitness','wellness','recovery'].forEach(sec=>{
+    const el = document.getElementById(`section-${sec}`);
+    if(!el) return;
+    el.innerHTML = '';
+    HABITS.filter(h=>h.section===sec).forEach(h=>{
+      const checked = selectedDay && dayData[selectedDay] && dayData[selectedDay][h.id];
+      const row = document.createElement('div');
+      row.className = `habit-row${checked?' checked':''}`;
+      row.dataset.id = h.id;
+      row.innerHTML = `
+        <div class="habit-check">${checked?'✓':''}</div>
+        <div class="habit-icon">${h.icon}</div>
+        <div class="habit-info">
+          <div class="habit-name">${h.name}</div>
+          <div class="habit-target">${h.target}</div>
+        </div>`;
+      row.addEventListener('click',()=>toggleHabit(h.id));
+      el.appendChild(row);
+    });
+  });
+}
+
+function renderMood(){
+  const slider = document.getElementById('moodSlider');
+  const val = selectedDay && dayData[selectedDay] ? (dayData[selectedDay].mood||3) : 3;
+  slider.value = val;
+  document.getElementById('moodValLabel').textContent = val;
+}
+
+function selectDay(d){
+  selectedDay = d;
+  if(!dayData[d]) dayData[d] = {};
+  document.getElementById('entryDate').textContent = formatDate(currentMonth, d).toUpperCase();
+  renderDayGrid();
+  renderSections();
+  renderMood();
+  updateLiveScore();
+}
+
+function toggleHabit(id){
+  if(!selectedDay) return;
+  if(!dayData[selectedDay]) dayData[selectedDay] = {};
+  dayData[selectedDay][id] = dayData[selectedDay][id] ? 0 : 1;
+  renderSections();
+  updateLiveScore();
+}
+
+function updateLiveScore(){
+  const sc = selectedDay ? dayScore(selectedDay) : 0;
+  document.getElementById('liveScore').textContent = sc;
+}
+
+// ── KPIs ─────────────────────────────────────────────────────
+function computeKPIs(){
+  const total = daysInMonth(currentMonth);
+  let streak=0, maxStreak=0, cur=0;
+  let doneCount=0, perfectCount=0;
+  const habitTotals = {};
+  BINARY_IDS.forEach(id=>{ habitTotals[id]=0; });
+
+  for(let d=1;d<=total;d++){
+    const sc = dayScore(d);
+    if(sc>0){
+      doneCount++;
+      cur++;
+      maxStreak = Math.max(maxStreak,cur);
+      if(sc===TOTAL_HABITS) perfectCount++;
+      BINARY_IDS.forEach(id=>{
+        if(dayData[d] && dayData[d][id]) habitTotals[id]++;
+      });
+    } else { if(dayData[d]) cur=0; }
+  }
+  // current streak = from today backwards
+  const today = new Date();
+  const [y,m] = currentMonth.split('-').map(Number);
+  let tDay = (today.getFullYear()===y && today.getMonth()+1===m) ? today.getDate() : total;
+  streak=0;
+  for(let d=tDay;d>=1;d--){
+    if(dayScore(d)>0) streak++;
+    else break;
+  }
+
+  const topId = Object.entries(habitTotals).sort((a,b)=>b[1]-a[1])[0];
+  const topHabit = topId ? HABITS.find(h=>h.id===topId[0]) : null;
+
+  const loggedDays = Object.keys(dayData).filter(d=>dayScore(+d)>0).length;
+  const maxPossible = loggedDays * TOTAL_HABITS;
+  const totalDone   = BINARY_IDS.reduce((s,id)=>s+habitTotals[id], 0);
+  const avgPct = maxPossible>0 ? Math.round(totalDone/maxPossible*100) : 0;
+
+  document.getElementById('kpiStreak').textContent  = streak;
+  document.getElementById('kpiDone').textContent    = doneCount;
+  document.getElementById('kpiPerfect').textContent = perfectCount;
+  document.getElementById('kpiTopHabit').textContent= topHabit ? topHabit.icon : '–';
+  document.getElementById('kpiAvg').textContent     = avgPct+'%';
+
+  return { habitTotals, doneCount };
+}
+
+// ── STREAK CALENDAR ──────────────────────────────────────────
+function renderStreakCal(){
+  const cal = document.getElementById('streakCal');
+  cal.innerHTML = '';
+  const total = daysInMonth(currentMonth);
+  const fdow  = firstDayOfWeek(currentMonth);
+  const [y,m] = currentMonth.split('-').map(Number);
+  const today = new Date();
+  const todayDay = (today.getFullYear()===y && today.getMonth()+1===m) ? today.getDate() : -1;
+
+  for(let i=0;i<fdow;i++){
+    const blank = document.createElement('div');
+    blank.className='streak-day empty';
+    cal.appendChild(blank);
+  }
+  for(let d=1;d<=total;d++){
+    const el = document.createElement('div');
+    const sc = dayScore(d);
+    const hasEntry = dayData[d] && Object.keys(dayData[d]).length>0;
+    el.className = `streak-day ${hasEntry?(sc>0?'done':'miss'):'empty'}`;
+    if(d===todayDay) el.classList.add('today');
+    el.textContent = d;
+    cal.appendChild(el);
+  }
+}
+
+// ── CHARTS ───────────────────────────────────────────────────
+function initCharts(){
+  const pieCtx = document.getElementById('pieChart').getContext('2d');
+  const barCtx = document.getElementById('barChart').getContext('2d');
+
+  pieChart = new Chart(pieCtx,{
+    type:'doughnut',
+    data:{ labels:['Done','Remaining'], datasets:[{ data:[0,100], backgroundColor:['#00e676','#1f2a3c'], borderWidth:0, hoverOffset:4 }] },
+    options:{ cutout:'72%', plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:ctx=>` ${ctx.raw}%` } } } }
+  });
+
+  barChart = new Chart(barCtx,{
+    type:'bar',
+    data:{ labels:[], datasets:[{ label:'Score', data:[], backgroundColor:'rgba(0,229,255,0.7)', borderRadius:4, borderSkipped:false }] },
+    options:{
+      plugins:{ legend:{display:false} },
+      scales:{
+        x:{ ticks:{ color:'#5a6480', font:{size:10} }, grid:{color:'#1f2a3c'} },
+        y:{ min:0, max:TOTAL_HABITS, ticks:{ color:'#5a6480', font:{size:10}, stepSize:3 }, grid:{color:'#1f2a3c'} }
+      }
+    }
+  });
+}
+
+function updateCharts(habitTotals, doneCount){
+  const total = daysInMonth(currentMonth);
+  // pie: overall completion %
+  const possible = doneCount * TOTAL_HABITS;
+  const achieved = BINARY_IDS.reduce((s,id)=>s+(habitTotals[id]||0),0);
+  const pct = possible>0 ? Math.round(achieved/possible*100) : 0;
+  pieChart.data.datasets[0].data = [pct, 100-pct];
+  pieChart.data.datasets[0].backgroundColor = [pct>=80?'#00e676':pct>=50?'#ffd740':'#ff6b35','#1f2a3c'];
+  pieChart.update();
+
+  // bar
+  const labels=[],scores=[];
+  for(let d=1;d<=total;d++){
+    if(dayData[d]){ labels.push(d); scores.push(dayScore(d)); }
+  }
+  barChart.data.labels = labels;
+  barChart.data.datasets[0].data = scores;
+  barChart.update();
+}
+
+// ── LEADERBOARD ──────────────────────────────────────────────
+function renderLeaderboard(habitTotals){
+  const lb = document.getElementById('leaderboard');
+  lb.innerHTML='';
+  const sorted = [...HABITS].sort((a,b)=>(habitTotals[b.id]||0)-(habitTotals[a.id]||0));
+  const total = daysInMonth(currentMonth);
+  sorted.forEach(h=>{
+    const cnt   = habitTotals[h.id]||0;
+    const pct   = Math.round(cnt/total*100);
+    const row   = document.createElement('div');
+    row.className='lb-row';
+    row.innerHTML=`
+      <div class="lb-icon">${h.icon}</div>
+      <div class="lb-name">${h.name}</div>
+      <div class="lb-bar-wrap"><div class="lb-bar" style="width:${pct}%"></div></div>
+      <div class="lb-pct">${pct}%</div>`;
+    lb.appendChild(row);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FULL REFRESH
+// ═══════════════════════════════════════════════════════════════
+function refresh(){
+  renderDayGrid();
+  if(selectedDay) renderSections();
+  renderStreakCal();
+  const { habitTotals, doneCount } = computeKPIs();
+  updateCharts(habitTotals, doneCount);
+  renderLeaderboard(habitTotals);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// EVENTS
+// ═══════════════════════════════════════════════════════════════
+document.getElementById('saveBtn').addEventListener('click',()=>{
+  if(!selectedDay){ showToast('⚠️ Pick a day first!'); return; }
+  if(!dayData[selectedDay]) dayData[selectedDay]={};
+  dayData[selectedDay].mood = +document.getElementById('moodSlider').value;
+  save();
+  refresh();
+  showToast('✅ Day saved!');
+});
+
+document.getElementById('moodSlider').addEventListener('input',function(){
+  document.getElementById('moodValLabel').textContent = this.value;
+});
+
+document.getElementById('monthSelect').addEventListener('change',function(){
+  currentMonth = this.value;
+  selectedDay  = null;
+  document.getElementById('entryDate').textContent = 'SELECT A DAY';
+  document.getElementById('liveScore').textContent = '0';
+  const [y,m] = currentMonth.split('-').map(Number);
+  document.getElementById('monthLabel').textContent = `${monthNames()[m-1]} ${y} · Daily Habit Log`;
+  ['section-nutrition','section-fitness','section-wellness','section-recovery'].forEach(id=>{
+    document.getElementById(id).innerHTML='';
+  });
+  load(); refresh();
+});
+
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2200);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════════════
+load();
+initCharts();
+refresh();
+
+// auto-select today if in current month
+(()=>{
+  const today = new Date();
+  const [y,m] = currentMonth.split('-').map(Number);
+  if(today.getFullYear()===y && today.getMonth()+1===m){
+    selectDay(today.getDate());
+  }
+})();
+</script>
+</body>
+</html>
